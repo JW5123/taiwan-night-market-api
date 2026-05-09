@@ -1,5 +1,5 @@
 import express from "express";
-import cors from "cors";
+// import cors from "cors";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,7 +23,7 @@ const readJsonFromDataDir = async (fileName) => {
   return jsonCache.get(fileName);
 };
 
-app.use(cors());
+// app.use(cors());
 
 app.get("/api/night-markets", async (_req, res) => {
   try {
