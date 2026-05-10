@@ -1,5 +1,4 @@
 import express from "express";
-// import cors from "cors";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +11,18 @@ const HOST = process.env.HOST ?? "0.0.0.0";
 const jsonCache = new Map();
 const app = express();
 
+// JSON document flattening
+const flattenNightMarketsData = (data = []) =>
+  data.flatMap(({ Region = "", Cities = [] }) =>
+    Cities.flatMap(({ City = "", NightMarkets = [] }) =>
+      NightMarkets.map((market) => ({
+        ...market,
+        Region,
+        City,
+      }))
+    )
+  );
+
 const readJsonFromDataDir = async (fileName) => {
   if (!jsonCache.has(fileName)) {
     const next = readFile(path.join(DATA_DIR, fileName), "utf8").then((raw) =>
@@ -23,12 +34,10 @@ const readJsonFromDataDir = async (fileName) => {
   return jsonCache.get(fileName);
 };
 
-// app.use(cors());
-
 app.get("/api/night-markets", async (_req, res) => {
   try {
     const data = await readJsonFromDataDir("taiwan_night_markets.json");
-    res.json(data);
+    res.json(flattenNightMarketsData(data));
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal Server Error";
     res.status(500).json({ message });
