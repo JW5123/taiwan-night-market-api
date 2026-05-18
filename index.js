@@ -46,7 +46,7 @@ app.get("/api/night-markets", async (_req, res) => {
 
 app.get("/api/county-geo", async (_req, res) => {
   try {
-    const data = await readJsonFromDataDir("COUNTY_MOI_1140318.json");
+    const data = await readJsonFromDataDir("COUNTY_MOI_DISPLAY.json");
     res.json(data);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal Server Error";
