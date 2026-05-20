@@ -1,7 +1,6 @@
 import express from "express";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 const DATA_DIR = path.join(import.meta.dirname, "data");
 
