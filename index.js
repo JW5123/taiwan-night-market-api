@@ -1,62 +1,58 @@
-import express from "express";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import regions from "./data/taiwan_night_markets.json";
 
-const DATA_DIR = path.join(import.meta.dirname, "data");
+const markets = regions.flatMap(({ Region = "", Cities = [] }) =>
+  Cities.flatMap(({ City = "", NightMarkets = [] }) =>
+    NightMarkets.map(market => ({ ...market, Region, City }))
+  )
+);
+const marketJson = JSON.stringify(markets);
 
-const PORT = Number(process.env.PORT ?? 5000);
-const HOST = process.env.HOST ?? "0.0.0.0";
-
-const jsonCache = new Map();
-const app = express();
-
-// JSON document flattening
-const flattenNightMarketsData = (data = []) =>
-  data.flatMap(({ Region = "", Cities = [] }) =>
-    Cities.flatMap(({ City = "", NightMarkets = [] }) =>
-      NightMarkets.map((market) => ({
-        ...market,
-        Region,
-        City,
-      }))
-    )
-  );
-
-const readJsonFromDataDir = async (fileName) => {
-  if (!jsonCache.has(fileName)) {
-    const next = readFile(path.join(DATA_DIR, fileName), "utf8").then((raw) =>
-      JSON.parse(raw)
-    );
-    jsonCache.set(fileName, next);
-  }
-
-  return jsonCache.get(fileName);
+const routes = new Set(["/api/health", "/api/night-markets", "/api/county-geo"]);
+const headers = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Access-Control-Allow-Origin": "*",
 };
 
-app.get("/api/night-markets", async (_req, res) => {
-  try {
-    const data = await readJsonFromDataDir("taiwan_night_markets.json");
-    res.json(flattenNightMarketsData(data));
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Internal Server Error";
-    res.status(500).json({ message });
-  }
-});
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (!routes.has(url.pathname)) {
+      return Response.json({ message: "Not found" }, { status: 404, headers });
+    }
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          ...headers,
+          "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type",
+          "Access-Control-Max-Age": "86400",
+        },
+      });
+    }
+    if (!["GET", "HEAD"].includes(request.method)) {
+      return Response.json({ message: "Method not allowed" }, {
+        status: 405, headers: { ...headers, Allow: "GET, HEAD, OPTIONS" },
+      });
+    }
 
-app.get("/api/county-geo", async (_req, res) => {
-  try {
-    const data = await readJsonFromDataDir("COUNTY_MOI_DISPLAY.json");
-    res.json(data);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Internal Server Error";
-    res.status(500).json({ message });
-  }
-});
-
-app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, timestamp: new Date().toISOString() });
-});
-
-app.listen(PORT, HOST, () => {
-  console.log(`Night market API server is running on http://${HOST}:${PORT}`);
-});
+    let body;
+    switch (url.pathname) {
+      case "/api/health":
+        body = JSON.stringify({ ok: true, timestamp: new Date().toISOString() });
+        break;
+      case "/api/night-markets":
+        body = marketJson;
+        break;
+      case "/api/county-geo": {
+        const asset = await env.ASSETS.fetch(new URL("/COUNTY_MOI_DISPLAY.json", url));
+        if (!asset.ok) {
+          return Response.json({ message: "Map data unavailable" }, { status: 500, headers });
+        }
+        body = asset.body;
+        break;
+      }
+    }
+    return new Response(request.method === "HEAD" ? null : body, { headers });
+  },
+};
